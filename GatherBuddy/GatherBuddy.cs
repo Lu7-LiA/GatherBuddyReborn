@@ -204,13 +204,11 @@ public partial class GatherBuddy : IDalamudPlugin
             WindowSystem.AddWindow(CraftingListDefaultsWindow);
             WindowSystem.AddWindow(TeamCraftImportWindow);
             WindowSystem.AddWindow(VendorTeamCraftImportWindow);
+            M3Gamepad.EnableInputBlocking();
             Dalamud.PluginInterface.UiBuilder.Draw += DrawUi;
             Dalamud.PluginInterface.UiBuilder.OpenConfigUi += Interface.OpenSettings;
             Dalamud.PluginInterface.UiBuilder.OpenMainUi += Interface.Toggle;
             Dalamud.Framework.Update += Update;
-
-
-            M3Gamepad.EnableInputBlocking();
 
             Ipc = new GatherBuddyIpc(this);
             CheckForOGGB();
@@ -229,6 +227,7 @@ public partial class GatherBuddy : IDalamudPlugin
         NativeItemTooltipBridge?.BeginImGuiFrame();
         try
         {
+            RebornUI.WindowPresetReset.Apply(WindowSystem);
             WindowSystem.Draw();
         }
         finally
