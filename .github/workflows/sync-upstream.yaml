@@ -192,9 +192,9 @@ jobs:
           $manifest.AcceptsFeedback = $false
           $manifest.Punchline = "${{ steps.version.outputs.friendly_version }} - Simplify gathering and fishing."
 
-          if ($manifest.Name -ne "GatherBuddy Reborn + Crystal"
-           -or $manifest.Author -ne "The Combat Reborn Team, LiA"
-           -or $manifest.RepoUrl -ne "https://github.com/${{ github.repository }}") {
+          if ($manifest.Name -ne "GatherBuddy Reborn + Crystal" -or
+              $manifest.Author -ne "The Combat Reborn Team, LiA" -or
+              $manifest.RepoUrl -ne "https://github.com/${{ github.repository }}") {
             throw "Personal manifest metadata validation failed."
           }
 
