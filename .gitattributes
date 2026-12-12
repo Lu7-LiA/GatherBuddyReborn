@@ -1,0 +1,5 @@
+# These files are maintained by the personal fork and must not be replaced by
+# upstream documentation or workflow changes during the automated merge.
+.gitattributes merge=ours
+README.md merge=ours
+.github/workflows/** merge=ours

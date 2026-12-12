@@ -69,6 +69,11 @@ public partial class GatherBuddy : IDalamudPlugin
     public static Gui.CraftingStatusWindow? CraftingStatusWindow { get; private set; }
     public static Gui.VulcanWindow? VulcanWindow { get; private set; }
     public static Gui.CraftingMaterialsWindow? CraftingMaterialsWindow { get; private set; }
+    public static Gui.VulcanGatherPanel? VulcanGatherPanel { get; private set; }
+    public static Interface? MainInterface { get; private set; }
+
+    public static AutoGatherListsManager? GatherListsManager { get; private set; }
+    public static GatherHelper.GatherWindowManager? GatherPresetsManager { get; private set; }
     public static Gui.CraftingTreeWindow? CraftingTreeWindow { get; private set; }
     public static Gui.VendorBuyListWindow? VendorBuyListWindow { get; private set; }
     public static Gui.CollectablesWindow? CollectablesWindow { get; private set; }
@@ -81,6 +86,9 @@ public partial class GatherBuddy : IDalamudPlugin
     public static Vulcan.Vendors.VendorNavigator VendorNavigator { get; private set; } = null!;
     public static Vulcan.Vendors.VendorPurchaseManager VendorPurchaseManager { get; private set; } = null!;
     public static Vulcan.Vendors.VendorBuyListManager VendorBuyListManager { get; private set; } = null!;
+    public static Executor? PluginExecutor { get; private set; }
+    public static Gui.GcSupplyOverlay? GcSupplyOverlay { get; private set; }
+    public static Gui.NodeMarkerOverlay? NodeMarkerOverlay { get; private set; }
 
     internal readonly GatherGroup.GatherGroupManager GatherGroupManager;
     internal readonly LocationManager LocationManager;
@@ -88,6 +96,8 @@ public partial class GatherBuddy : IDalamudPlugin
     internal readonly GatherWindowManager GatherWindowManager;
     internal readonly AutoGatherListsManager AutoGatherListsManager;
     internal readonly WindowSystem WindowSystem;
+    private readonly RebornUI.WindowAppearanceStore _windowAppearance = new();
+    private bool _windowAppearancePending;
     internal readonly Interface Interface;
     internal readonly Executor Executor;
     internal readonly ContextMenu ContextMenu;
@@ -95,11 +105,13 @@ public partial class GatherBuddy : IDalamudPlugin
     internal VulcanWindow? _vulcanWindow;
     internal Gui.CraftingStatusWindow? _craftingStatusWindow;
     internal Gui.CraftingMaterialsWindow? _craftingMaterialsWindow;
+    internal Gui.VulcanGatherPanel? _vulcanGatherPanel;
     internal Gui.CraftingTreeWindow? _craftingTreeWindow;
     internal Gui.VendorBuyListWindow? _vendorBuyListWindow;
     internal Gui.CollectablesWindow? _collectablesWindow;
 
     internal readonly GatherBuddyIpc Ipc;
+    internal readonly AutomationIpc AutomationIpc;
     //    internal readonly WotsitIpc Wotsit;
 
     public GatherBuddy(IDalamudPluginInterface pluginInterface)
@@ -131,12 +143,15 @@ public partial class GatherBuddy : IDalamudPlugin
             { TugType = new SeTugType(sigScannerWrapper); }
             catch (Exception e) { Log.Warning($"Failed to initialize TugType: {e.Message}"); TugType = null!; }
             Executor = new Executor(this);
+            PluginExecutor = Executor;
             ContextMenu = new ContextMenu(this, Dalamud.ContextMenu, Executor);
             GatherGroupManager = GatherGroup.GatherGroupManager.Load();
             LocationManager = LocationManager.Load();
             AlarmManager = AlarmManager.Load();
             AutoGatherListsManager = AutoGatherListsManager.Load();
+            GatherListsManager = AutoGatherListsManager;
             GatherWindowManager = GatherWindowManager.Load(AlarmManager);
+            GatherPresetsManager = GatherWindowManager;
             AlarmManager.ForceEnable();
             CraftingListManager = new Crafting.CraftingListManager();
             MarketboardService = new MarketboardService();
@@ -173,12 +188,15 @@ public partial class GatherBuddy : IDalamudPlugin
             CraftingGatherBridge.BindCollectableManager(CollectableManager);
             WindowSystem = new WindowSystem(Name);
             Interface = new Interface(this);
+            MainInterface = Interface;
             _vulcanWindow = new VulcanWindow();
             VulcanWindow = _vulcanWindow;
             _craftingStatusWindow = new Gui.CraftingStatusWindow();
             CraftingStatusWindow = _craftingStatusWindow;
             _craftingMaterialsWindow = new Gui.CraftingMaterialsWindow();
             CraftingMaterialsWindow = _craftingMaterialsWindow;
+            _vulcanGatherPanel = new Gui.VulcanGatherPanel();
+            VulcanGatherPanel = _vulcanGatherPanel;
             _craftingTreeWindow = new Gui.CraftingTreeWindow();
             CraftingTreeWindow = _craftingTreeWindow;
             _vendorBuyListWindow = new Gui.VendorBuyListWindow();
@@ -192,6 +210,7 @@ public partial class GatherBuddy : IDalamudPlugin
             NativeItemTooltipBridge = new Gui.NativeItemTooltipBridge();
             WindowSystem.AddWindow(Interface);
             WindowSystem.AddWindow(new GatherWindow(this));
+            WindowSystem.AddWindow(new GatherWindowMinimal(this));
             WindowSystem.AddWindow(new FishTimerWindow(FishRecorder));
             WindowSystem.AddWindow(new SpearfishingHelper(GameData));
             WindowSystem.AddWindow(_vulcanWindow);
@@ -205,12 +224,20 @@ public partial class GatherBuddy : IDalamudPlugin
             WindowSystem.AddWindow(TeamCraftImportWindow);
             WindowSystem.AddWindow(VendorTeamCraftImportWindow);
             M3Gamepad.EnableInputBlocking();
+            NodeMarkerOverlay = new Gui.NodeMarkerOverlay();
+            GcSupplyOverlay = new Gui.GcSupplyOverlay();
+            if (Config.EnableGcSupplyOverlay)
+            {
+                GcSupplyOverlay.Enable();
+            }
+
             Dalamud.PluginInterface.UiBuilder.Draw += DrawUi;
             Dalamud.PluginInterface.UiBuilder.OpenConfigUi += Interface.OpenSettings;
             Dalamud.PluginInterface.UiBuilder.OpenMainUi += Interface.Toggle;
             Dalamud.Framework.Update += Update;
 
             Ipc = new GatherBuddyIpc(this);
+            AutomationIpc = new AutomationIpc(this);
             CheckForOGGB();
             //Wotsit = new WotsitIpc();
         }
@@ -227,8 +254,20 @@ public partial class GatherBuddy : IDalamudPlugin
         NativeItemTooltipBridge?.BeginImGuiFrame();
         try
         {
-            RebornUI.WindowPresetReset.Apply(WindowSystem);
+            if (_windowAppearance.Sync(WindowSystem, Config.WindowOpacities, Config.WindowBlurs))
+            {
+                _windowAppearancePending = true;
+            }
+
             WindowSystem.Draw();
+            if (_windowAppearancePending && !global::Dalamud.Bindings.ImGui.ImGui.IsAnyItemActive())
+            {
+                _windowAppearancePending = false;
+                Config.Save();
+            }
+
+            GcSupplyOverlay?.Draw();
+            NodeMarkerOverlay?.Draw();
         }
         finally
         {
@@ -245,7 +284,7 @@ public partial class GatherBuddy : IDalamudPlugin
             {
                 Log.Error("First Party GatherBuddy detected. Please uninstall it to use this version.");
                 Communicator.PrintError(
-                    "[GatherBuddy Reborn] First Party GatherBuddy detected. Please uninstall it and restart your game to use this version.");
+                    "[GatherBuddy Reborn] The original GatherBuddy plugin is installed. Please uninstall it and restart your game to use GatherBuddy Reborn.");
                 break;
             }
         }
@@ -320,9 +359,30 @@ public partial class GatherBuddy : IDalamudPlugin
 
     void IDisposable.Dispose()
     {
+        if (CraftingGatherBridge.IsGatherOnlySessionActive)
+        {
+            try
+            {
+                CraftingGatherBridge.DisableGatherOnly();
+                Config?.Save();
+            }
+            catch (Exception e)
+            {
+                Log?.Warning($"Failed to end gather-only session on unload: {e.Message}");
+            }
+        }
+
+        if (Config != null && WindowSystem != null && (_windowAppearance.Sync(WindowSystem, Config.WindowOpacities, Config.WindowBlurs) || _windowAppearancePending))
+        {
+            Config.Save();
+        }
+
         Config?.SaveIfDirty(force: true);
         MarketboardService?.Dispose();
         RaphaelSolveCoordinator?.Save();
+        AutoGather?.Dispose();
+        AutomationIpc?.Dispose();
+        Ipc?.Dispose();
         Dalamud.Framework?.Update -= Update;
 
         if (WindowSystem != null)
@@ -339,13 +399,20 @@ public partial class GatherBuddy : IDalamudPlugin
         FishRecorder?.Dispose();
         ContextMenu?.Dispose();
         UptimeManager?.Dispose();
-        AutoGather?.Dispose();
         CollectableManager?.Dispose();
         VendorBuyListManager?.Dispose();
         VendorPurchaseManager?.Dispose();
-        Ipc?.Dispose();
         NativeItemTooltipBridge?.Dispose();
         NativeItemTooltipBridge = null;
+        GcSupplyOverlay?.Dispose();
+        GcSupplyOverlay = null;
+        NodeMarkerOverlay?.Dispose();
+        NodeMarkerOverlay = null;
+        PluginExecutor = null;
+        VulcanGatherPanel = null;
+        MainInterface = null;
+        GatherListsManager = null;
+        GatherPresetsManager = null;
         //Wotsit?.Dispose();
         Interface?.Dispose();
         WindowSystem?.RemoveAllWindows();
@@ -353,11 +420,12 @@ public partial class GatherBuddy : IDalamudPlugin
         DisposeCommands();
         Time?.Dispose();
         HttpClient?.Dispose();
-        Plugin.EzIPC.Dispose();
+        EzIPC.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     // Collect all relevant files for GatherBuddy configuration
-    private static IReadOnlyList<FileInfo> GatherBuddyBackupFiles()
+    private static List<FileInfo> GatherBuddyBackupFiles()
     {
         var list = Directory.Exists(Dalamud.PluginInterface.GetPluginConfigDirectory())
             ? new List<FileInfo>(Dalamud.PluginInterface.ConfigDirectory.EnumerateFiles("*.*"))

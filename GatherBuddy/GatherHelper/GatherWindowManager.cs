@@ -44,7 +44,10 @@ public partial class GatherWindowManager : IDisposable
     }
 
     public void Dispose()
-        => GatherBuddy.UptimeManager.UptimeChange -= OnUptimeChange;
+    {
+        GatherBuddy.UptimeManager.UptimeChange -= OnUptimeChange;
+        GC.SuppressFinalize(this);
+    }
 
     private void OnUptimeChange(IGatherable item)
         => _sortDirty = true;
@@ -150,7 +153,7 @@ public partial class GatherWindowManager : IDisposable
                 {
                     Title = "GatherBuddy Error",
                     Content =
-                        "Failed to load some gather window presets. See the plugin log for more details. This is not saved, if it keeps happening you need to manually change a preset to cause a save.",
+                        "Failed to load some gather window presets. See the plugin log for more details. The file is not rewritten automatically. If this keeps happening, change any preset by hand to force a save.",
                     MinimizedText = "Failed to load gather window presets.",
                     Type = NotificationType.Error,
                 });

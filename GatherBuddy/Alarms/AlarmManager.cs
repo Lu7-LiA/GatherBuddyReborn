@@ -1,6 +1,10 @@
 using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Graphics.Environment;
 using FFXIVClientStructs.FFXIV.Client.UI;
+using GatherBuddy.AutoGather.Helpers;
+using GatherBuddy.AutoGather.Lists;
+using GatherBuddy.AutoGather.Movement;
 using GatherBuddy.Classes;
 using GatherBuddy.Interfaces;
 using GatherBuddy.Time;
@@ -184,7 +188,10 @@ public partial class AlarmManager : IDisposable
         => Dirty = true;
 
     public void Dispose()
-        => Disable();
+    {
+        Disable();
+        GC.SuppressFinalize(this);
+    }
 
     private void SetActiveAlarms()
     {
@@ -384,7 +391,7 @@ public partial class AlarmManager : IDisposable
                 {
                     Title = "GatherBuddy Error",
                     Content =
-                        "Failed to load some Alarm groups. See the plugin log for more details. This is not saved, if it keeps happening you need to manually change an Alarm Group to cause a save.",
+                        "Failed to load some Alarm groups. See the plugin log for more details. The file is not rewritten automatically. If this keeps happening, change any alarm group by hand to force a save.",
                     MinimizedText = "Failed to load Alarm groups.",
                     Type = NotificationType.Error,
                 });

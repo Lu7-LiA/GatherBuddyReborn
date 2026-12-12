@@ -16,6 +16,16 @@ internal sealed partial class GatherBuddySettings
     private static readonly M3PluginRequirement AutoHook = new("AutoHook");
     private static readonly M3PluginRequirement AutoRetainer = new("AutoRetainer");
 
+    private static readonly M3Segment[] AutoHookPresetSegments =
+    [
+        new("GBR generated", FontAwesomeIcon.Magic, "GBR builds an AutoHook preset for each fish from its bait, hooksets and your config presets."),
+        new("My presets", FontAwesomeIcon.User,
+            "Use your own AutoHook presets named after the fish's item ID (for example '46188' for Goldentail); find fish IDs by hovering over fish in the Fish page. "
+          + "Fish without a matching preset fall back to a GBR-generated one. Your presets are never deleted; only GBR-generated presets are cleaned up."),
+        new("AutoHook global", FontAwesomeIcon.Globe,
+            "Clear AutoHook's selected custom preset and let AutoHook use its built-in Global Preset. Bait checks are skipped, since GBR can't know what the Global Preset uses."),
+    ];
+
     private List<(uint Id, string Name)> _mounts = [];
     private DateTime _mountsRefreshed = DateTime.MinValue;
 
@@ -68,18 +78,10 @@ internal sealed partial class GatherBuddySettings
                 Toggle("Abandon nodes without needed items",
                     "Stop gathering and abandon the node when you have gathered enough items, or if the node didn't have any needed items in the first place.",
                     () => AutoCfg.AbandonNodes, v => AutoCfg.AbandonNodes = v),
-                Toggle("Always gather maps when available", "GBR will always grab maps first if it sees one in a node.",
+                Toggle("Always gather maps when available", "GBR always gathers a map first when a node has one.",
                     () => AutoCfg.AlwaysGatherMaps, v => AutoCfg.AlwaysGatherMaps = v)),
             new M3SettingsGroup("fishing", "Fishing", FontAwesomeIcon.Fish, null,
-                PluginToggle("Use AutoHook global preset",
-                    "Clear AutoHook's selected custom preset and let AutoHook use its built-in Global Preset for rod fishing. "
-                  + "This takes precedence over both GBR-generated presets and fish ID AutoHook presets. Spearfishing still uses GBR-generated AutoGig presets.",
-                    () => AutoCfg.UseAutoHookGlobalPreset, v => AutoCfg.UseAutoHookGlobalPreset = v, AutoHook),
-                PluginToggle("Use existing AutoHook presets",
-                    "Use your own AutoHook presets instead of GBR-generated ones. Name your preset using the fish's item ID (for example '46188' for Goldentail); "
-                  + "find fish IDs by hovering over fish in the Fish page. Ignored when the AutoHook global preset is in use. "
-                  + "Your presets are never deleted; only GBR-generated presets are cleaned up.",
-                    () => AutoCfg.UseExistingAutoHookPresets, v => AutoCfg.UseExistingAutoHookPresets = v, AutoHook),
+                Custom("AutoHook preset mode GBR generated my presets existing global preset fish ID", DrawAutoHookPresetMode),
                 IntSlider("Max fishing spot minutes", "The maximum number of minutes you will fish at a fishing spot.",
                     () => AutoCfg.MaxFishingSpotMinutes, v => AutoCfg.MaxFishingSpotMinutes = v, 1, 40),
                 Toggle("Opt in to fishing data collection",
@@ -155,7 +157,7 @@ internal sealed partial class GatherBuddySettings
                   + "Only fires while not pathing, with a 2 second cooldown between uses.",
                     () => AutoCfg.DiademAutoAetherCannon, v => AutoCfg.DiademAutoAetherCannon = v),
                 Toggle("Diadem windmire jumps",
-                    "Allows the use of windmires for jumping between islands in the Diadem, when they give a significant distance advantage over normal movement.",
+                    "Use windmires to jump between islands in the Diadem when they save a significant distance over normal movement.",
                     () => AutoCfg.DiademWindmireJumps, v => AutoCfg.DiademWindmireJumps = v),
                 Toggle("Re-enter the Diadem to reset clouded nodes",
                     "After gathering umbral items from a clouded node, re-enter the instance to make the node reappear.",
@@ -178,7 +180,7 @@ internal sealed partial class GatherBuddySettings
                     () => AutoCfg.DoGathering, v => AutoCfg.DoGathering = v, "nav only mode"),
                 Toggle("Disable map marker navigation", "Whether or not to navigate using map markers (timed nodes only).",
                     () => AutoCfg.DisableFlagPathing, v => AutoCfg.DisableFlagPathing = v, "flag"),
-                Toggle("Use vnavmesh navigation", "Use vnavmesh navigation to move your character automatically.",
+                Toggle("Use navmesh navigation", "Use NavReborn or vnavmesh navigation to move your character automatically. NavReborn is preferred when both are loaded.",
                     () => AutoCfg.UseNavigation, v => AutoCfg.UseNavigation = v),
                 Toggle("Force walking", "Force walking to nodes instead of using mounts.",
                     () => AutoCfg.ForceWalking, v => AutoCfg.ForceWalking = v),
@@ -222,6 +224,26 @@ internal sealed partial class GatherBuddySettings
         mounts.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCulture));
         mounts.Insert(0, (0, "Mount Roulette"));
         _mounts = mounts;
+    }
+
+    private static void DrawAutoHookPresetMode()
+    {
+        var available = Plugin.AutoHook.Enabled;
+        var supporting = "Which AutoHook preset rod fishing uses. Spearfishing always uses GBR-generated AutoGig presets.";
+        if (!available)
+        {
+            supporting += " Requires AutoHook.";
+        }
+
+        var index = (int)AutoCfg.AutoHookPresetMode;
+        if (!M3Widgets.RowSegmented("AutoHook preset", ref index, AutoHookPresetSegments, supporting, available)
+         || index == (int)AutoCfg.AutoHookPresetMode)
+        {
+            return;
+        }
+
+        AutoCfg.AutoHookPresetMode = (AutoHookPresetMode)index;
+        Config.Save();
     }
 
     private void DrawMountSelector()

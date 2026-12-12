@@ -35,6 +35,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config merge.ours.driver true
 
       - name: Merge Upstream
         id: merge
@@ -47,7 +48,7 @@ jobs:
           git merge-base --is-ancestor upstream/main HEAD
           if ($LASTEXITCODE -eq 0) {
             Add-Content -Path $env:GITHUB_OUTPUT -Value "has_update=false"
-            if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") {
+            if ($env:GITHUB_EVENT_NAME -in @("workflow_dispatch", "push")) {
               Add-Content -Path $env:GITHUB_OUTPUT -Value "should_build=true"
               Write-Host "Already current; running the requested verification build."
             } else {
@@ -64,29 +65,29 @@ jobs:
             exit 1
           }
 
-          # Workflows are owned by this personal repository. The built-in
-          # GitHub App token can push source changes, but it must not update
-          # files under .github/workflows without the separate Workflows
-          # repository permission.
-          $workflowChanges = @(git diff --name-only $personalHead HEAD -- .github/workflows)
-          if ($workflowChanges.Count -gt 0) {
-            Write-Host "Keeping personal workflow files: $($workflowChanges -join ', ')"
-            git restore --source=$personalHead --staged --worktree -- .github/workflows
+          # These paths belong to the personal fork. Keeping them out of the
+          # upstream merge prevents documentation conflicts and avoids asking
+          # the GitHub App token for the separate Workflows permission.
+          $personalPaths = @(".gitattributes", "README.md", ".github/workflows")
+          $personalChanges = @(git diff --name-only $personalHead HEAD -- $personalPaths)
+          if ($personalChanges.Count -gt 0) {
+            Write-Host "Keeping personal files: $($personalChanges -join ', ')"
+            git restore --source=$personalHead --staged --worktree -- $personalPaths
             if ($LASTEXITCODE -ne 0) {
-              Write-Error "Failed to restore the personal workflow files."
+              Write-Error "Failed to restore the personal files."
               exit 1
             }
 
             git commit --amend --no-edit
             if ($LASTEXITCODE -ne 0) {
-              Write-Error "Failed to amend the upstream merge after restoring workflows."
+              Write-Error "Failed to amend the upstream merge after restoring personal files."
               exit 1
             }
           }
 
-          $remainingWorkflowChanges = @(git diff --name-only $personalHead HEAD -- .github/workflows)
-          if ($remainingWorkflowChanges.Count -gt 0) {
-            Write-Error "The upstream merge still changes workflow files: $($remainingWorkflowChanges -join ', ')"
+          $remainingPersonalChanges = @(git diff --name-only $personalHead HEAD -- $personalPaths)
+          if ($remainingPersonalChanges.Count -gt 0) {
+            Write-Error "The upstream merge still changes personal files: $($remainingPersonalChanges -join ', ')"
             exit 1
           }
 
@@ -182,7 +183,21 @@ jobs:
             throw "raphael-cli.exe was not produced."
           }
 
+          # Keep upstream project metadata untouched in source control. Apply
+          # the personal-fork identity only to the packaged manifest so routine
+          # upstream wording and dependency updates cannot cause merge conflicts.
+          $manifest.Author = "The Combat Reborn Team, LiA"
+          $manifest.Name = "GatherBuddy Reborn + Crystal"
+          $manifest.RepoUrl = "https://github.com/${{ github.repository }}"
+          $manifest.AcceptsFeedback = $false
           $manifest.Punchline = "${{ steps.version.outputs.friendly_version }} - Simplify gathering and fishing."
+
+          if ($manifest.Name -ne "GatherBuddy Reborn + Crystal"
+           -or $manifest.Author -ne "The Combat Reborn Team, LiA"
+           -or $manifest.RepoUrl -ne "https://github.com/${{ github.repository }}") {
+            throw "Personal manifest metadata validation failed."
+          }
+
           ConvertTo-Json -InputObject $manifest -Depth 10 | Set-Content -LiteralPath ".\build\GatherBuddyReborn.json" -Encoding utf8
 
           New-Item -ItemType Directory -Path ".\artifacts" -Force | Out-Null

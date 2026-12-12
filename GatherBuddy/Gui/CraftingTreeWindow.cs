@@ -21,7 +21,7 @@ public class CraftingTreeWindow : M3PanelWindow
 
     private static readonly Vector2 DefaultSize = new(600f, 620f);
 
-    private static readonly WindowSizeConstraints DefaultConstraints = new()
+    private new static readonly WindowSizeConstraints DefaultConstraints = new()
     {
         MinimumSize = new Vector2(400f, 280f),
         MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
@@ -72,10 +72,13 @@ public class CraftingTreeWindow : M3PanelWindow
     private Vector2 _itemSpacing;
 
     public CraftingTreeWindow()
-        : base(WindowId, "Crafting Tree", DefaultSize, DefaultConstraints)
+        : base(WindowId, "GBR - Crafting Tree", DefaultSize, DefaultConstraints)
     {
         BlocksGameInput = false;
     }
+
+    protected override string Title
+        => "Crafting Tree";
 
     public void SetEditor(CraftingListEditor? editor)
     {
@@ -109,8 +112,8 @@ public class CraftingTreeWindow : M3PanelWindow
                     break;
                 }
             case 1:
-                GatherBuddy.VulcanWindow?.OpenToCraftingLists();
-                break;
+            GatherBuddy.VulcanWindow?.OpenToCraftingLists();
+            break;
         }
     }
 

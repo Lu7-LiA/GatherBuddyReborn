@@ -23,9 +23,7 @@ internal sealed partial class GatherBuddySettings
                     Config.UiElementScale, 0.75f, 2f, "%.2fx", v => Config.UiElementScale = MathF.Round(v, 2), 0.05f)),
                 Custom("Spacing padding scale", () => SettingRows.Slider("Spacing", "Scales the space around and between things, without resizing them.",
                     Config.UiPaddingScale, 0.5f, 2f, "%.2fx", v => Config.UiPaddingScale = MathF.Round(v, 2), 0.05f)),
-                Custom("Animation length motion", () => SettingRows.Slider("Animation length",
-                    "How long animations take, such as folding a window or opening a card. 0% turns them off.",
-                    Config.UiMotionScale * 100f, 0f, 200f, "%.0f%%", v => Config.UiMotionScale = MathF.Round(v) / 100f, 5f)),
+                Custom("Animation length motion", DrawAnimationLength),
                 Toggle("Compact layout", "Tighter padding and shorter rows, so more fits on screen.",
                     () => Config.UiCompactLayout, v => Config.UiCompactLayout = v, "density dense tight"),
                 Toggle("Inline descriptions", "Show each setting's description under its name. Turn it off to show descriptions on hover instead.",
@@ -33,6 +31,32 @@ internal sealed partial class GatherBuddySettings
                 Toggle("Icons-only sidebar", "Turn the sidebar into a narrow strip of icons. Hover an icon to see its name.",
                     () => Config.UiIconSidebar, v => Config.UiIconSidebar = v, "navigation narrow collapse strip"),
                 Custom("Reset sizes", DrawResetSizes)),
+            new M3SettingsGroup("window", "Window", FontAwesomeIcon.WindowMaximize, "Also available from the window options menu in the top-right bar.",
+                Toggle("Pin window", "Locks the window in place and keeps Escape from closing it.",
+                    () => _interface.IsPinned, v => _interface.IsPinned = v, "pin lock"),
+                Toggle("Clickthrough", "Lets clicks pass through the window. Use the top-right toggle to turn it back off.",
+                    () => _interface.IsClickthrough, v => _interface.IsClickthrough = v, "clickthrough"),
+                Custom("Window opacity", () =>
+                {
+                    var opacity = (_interface.WindowOpacity ?? 1f) * 100f;
+                    if (M3Widgets.RowDragFloat("Window opacity", ref opacity, 10f, 100f, "%.0f%%",
+                        "Adjusts the transparency of the window and its contents.", step: 5f))
+                    {
+                        var normalized = MathF.Round(opacity) / 100f;
+                        _interface.WindowOpacity = normalized >= 0.995f ? null : normalized;
+                    }
+                }),
+                Custom("Background blur", () =>
+                {
+                    var blur = (_interface.BackgroundBlur ?? 0f) * 100f;
+                    if (M3Widgets.RowDragFloat("Background blur", ref blur, 0f, 100f, "%.0f%%",
+                        "Blurs the game world behind the window.", step: 5f))
+                    {
+                        var normalized = MathF.Round(blur) / 100f;
+                        _interface.BackgroundBlur = normalized <= 0.005f ? null : normalized;
+                    }
+                }),
+                Custom("Reset window", DrawResetWindow)),
             new M3SettingsGroup("main_window", "Main window", FontAwesomeIcon.WindowMaximize, null,
                 Toggle("Open on start", "Show the GatherBuddy window when you start the game.",
                     () => Config.OpenOnStart, v => Config.OpenOnStart = v, "open config ui on start"),
@@ -98,8 +122,12 @@ internal sealed partial class GatherBuddySettings
             new M3SettingsGroup("gather_window", "Gather window", FontAwesomeIcon.ListUl, "The small window with your pinned items and their uptimes.",
                 Toggle("Show gather window", "Show a small window with pinned gatherables and their uptimes.",
                     () => Config.ShowGatherWindow, v => Config.ShowGatherWindow = v),
-                Toggle("Anchor gather window to bottom left", "The window grows and shrinks from the top instead of the bottom.",
-                    () => Config.GatherWindowBottomAnchor, v => Config.GatherWindowBottomAnchor = v),
+                Custom("Gather window style minimal full", DrawGatherWindowStyle),
+                Custom("Gather window transparency opacity background", () => SettingRows.Slider("Gather window transparency",
+                    "0% is opaque, 100% is fully transparent.", Config.GatherWindowTransparencyPercent, 0, 100,
+                    v => Config.GatherWindowTransparencyPercent = v)),
+                Toggle("Auto-size gather window", "Automatically adjust the unfolded window size to fit its items and disable manual resizing.",
+                    () => Config.AutoSizeGatherWindow, v => Config.AutoSizeGatherWindow = v),
                 Toggle("Show gather window timers", "Show the uptimes of the items in the gather window.",
                     () => Config.ShowGatherWindowTimers, v => Config.ShowGatherWindowTimers = v),
                 Toggle("Show active alarms in gather window",
@@ -133,6 +161,20 @@ internal sealed partial class GatherBuddySettings
                 Custom("Modifier to delete items on right-click", () => SettingRows.Modifier("Modifier to delete items on right-click",
                     "Hold this while right-clicking an item in the gather window to remove it.",
                     Config.GatherWindowDeleteModifier, v => Config.GatherWindowDeleteModifier = v))),
+            new M3SettingsGroup("node_markers", "Node markers", FontAwesomeIcon.MapMarkerAlt,
+                "Shows a marker on the next node. Visual only, it never moves your character.",
+                Toggle("Highlight next node",
+                    "Marks the next node while Auto-Gather is running. Works without NavReborn or vnavmesh.",
+                    () => AutoCfg.HighlightNextNode, v => AutoCfg.HighlightNextNode = v, "marker overlay"),
+                Toggle("Line from character", "Draws a line from your character to the node.",
+                    () => AutoCfg.HighlightDrawLine, v => AutoCfg.HighlightDrawLine = v, "marker overlay",
+                    () => AutoCfg.HighlightNextNode),
+                IntSlider("Marker size", "Size of the marker.",
+                    () => AutoCfg.NodeMarkerIconSizePercent, v => AutoCfg.NodeMarkerIconSizePercent = v, 50, 200, "marker overlay percent"),
+                IntSlider("Marker opacity", "How see-through the marker is.",
+                    () => AutoCfg.NodeMarkerOpacityPercent, v => AutoCfg.NodeMarkerOpacityPercent = v, 10, 100, "marker overlay percent"),
+                IntSlider("Fade out distance", "Fades the marker as you get close, so it doesn't cover the node. 0 never fades.",
+                    () => AutoCfg.NodeMarkerFadeDistance, v => AutoCfg.NodeMarkerFadeDistance = v, 0, 100, "marker overlay yalms")),
             new M3SettingsGroup("spearfishing", "Spearfishing", FontAwesomeIcon.Water, null,
                 Toggle("Show spearfishing helper", "Show the spearfishing helper while spearfishing.",
                     () => Config.ShowSpearfishHelper, v => Config.ShowSpearfishHelper = v),
@@ -190,6 +232,42 @@ internal sealed partial class GatherBuddySettings
         Config.Save();
     }
 
+    private static void DrawAnimationLength()
+    {
+        var dalamudReducedMotion = Dalamud.PluginInterface.UiBuilder.ShouldUseReducedMotion;
+        var motion = Config.UiMotionScale * 100f;
+        if (M3Widgets.RowDragFloat("Animation length", ref motion, 0f, 200f, "%.0f%%",
+            dalamudReducedMotion
+                ? "Dalamud's Reduced Motion setting is active, so animations are currently off."
+                : "How long animations take, such as folding a window or opening a card. 0% turns them off.",
+            step: 5f, enabled: !dalamudReducedMotion))
+        {
+            Config.UiMotionScale = MathF.Round(motion) / 100f;
+            Config.Save();
+        }
+    }
+
+    private void DrawResetWindow()
+    {
+        var hasWindowOverrides = _interface.IsPinned
+            || _interface.IsClickthrough
+            || _interface.IsTopMost
+            || _interface.BgAlpha.HasValue
+            || _interface.WindowOpacity.HasValue
+            || _interface.BackgroundBlur.HasValue;
+        if (!M3Widgets.Button("##appearance_reset_window", "Reset window", M3ButtonStyle.Text, FontAwesomeIcon.Undo, enabled: hasWindowOverrides))
+        {
+            return;
+        }
+
+        _interface.IsPinned = false;
+        _interface.IsClickthrough = false;
+        _interface.IsTopMost = false;
+        _interface.BgAlpha = null;
+        _interface.WindowOpacity = null;
+        _interface.BackgroundBlur = null;
+    }
+
     private static void DrawBiteTimeScale()
     {
         var seconds = Config.FishTimerScale / 1000f;
@@ -199,6 +277,22 @@ internal sealed partial class GatherBuddySettings
             seconds, FishRecord.MinBiteTime * 2 / 1000f, FishRecord.MaxBiteTime / 1000f,
             v => Config.FishTimerScale = (ushort)Math.Clamp((int)(v * 1000f + 0.9f), FishRecord.MinBiteTime * 2, FishRecord.MaxBiteTime),
             0.5f, "%.1f", "s");
+    }
+
+    private static readonly M3Segment[] GatherWindowModeSegments = [new("Minimal"), new("Full")];
+
+    private void DrawGatherWindowStyle()
+    {
+        var index = Config.GatherWindowMode == GatherWindowDisplayMode.Full ? 1 : 0;
+        if (!M3Widgets.RowSegmented("Gather window style", ref index, GatherWindowModeSegments,
+                "Minimal hides the title bar and fold widget, placing controls next to the Auto-Gather button.")
+         || index == (Config.GatherWindowMode == GatherWindowDisplayMode.Full ? 1 : 0))
+        {
+            return;
+        }
+
+        Config.GatherWindowMode = index == 1 ? GatherWindowDisplayMode.Full : GatherWindowDisplayMode.Minimal;
+        Config.Save();
     }
 
     private void SetGatherWindowAlarms(bool enabled)
@@ -240,7 +334,7 @@ internal sealed partial class GatherBuddySettings
         var canReset = current != defaultIndex && colors.ContainsKey(defaultIndex);
         var controlSize = new Vector2(swatch + (canReset ? M3.Space1 + resetSize : 0f), MathF.Max(swatch, resetSize));
 
-        var row = M3SettingRow.Begin(label, "Click the swatch to pick a colour, right-click it to clear.", controlSize);
+        var row = M3SettingRow.Begin(label, "Click the swatch to pick a color, right-click it to clear.", controlSize);
         var origin = row.ControlPosition;
         var popupId = $"##palette_{label}";
 
